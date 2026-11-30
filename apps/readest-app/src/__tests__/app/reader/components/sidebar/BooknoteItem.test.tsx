@@ -375,3 +375,27 @@ describe('BooknoteItem 按语 line', () => {
     expect(screen.queryByTestId('booknote-paranote')).toBeNull();
   });
 });
+
+describe('BooknoteItem reading order: passage first, my words below', () => {
+  it('puts the highlighted passage above the note it carries', () => {
+    renderItem(makeItem({ note: 'my own thought' }));
+    const quote = document.querySelector('.booknote-text')!;
+    const written = document.querySelector('.prose')!;
+    expect(quote).not.toBeNull();
+    expect(written).not.toBeNull();
+    expect(quote.compareDocumentPosition(written) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
+  it('puts the highlighted passage above its 按语', () => {
+    renderItem(makeItem(), undefined, {
+      id: 'para-1',
+      cfi: 'epubcfi(/6/4!/4/2,/1:0,/1:5)',
+      content: '我的按语',
+      createdAt: 1,
+      updatedAt: 1,
+    });
+    const quote = document.querySelector('.booknote-text')!;
+    const line = screen.getByTestId('booknote-paranote');
+    expect(quote.compareDocumentPosition(line) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+});

@@ -89,7 +89,6 @@ const BooknoteItem: React.FC<BooknoteItemProps> = ({
       if (isBookmark) return saveBookmarkText(draftText);
       else return saveBooknoteNoteText(item.id, draftText);
     });
-  const separatorWidth = useResponsiveSize(3);
   const size18 = useResponsiveSize(18);
 
   const progress = useBookProgress(bookKey);
@@ -288,51 +287,46 @@ const BooknoteItem: React.FC<BooknoteItemProps> = ({
             } as React.CSSProperties
           }
         >
-          {item.note && (
-            <div
-              className='content prose prose-sm font-size-sm'
-              dir='auto'
-              dangerouslySetInnerHTML={{ __html: noteHtml }}
-            ></div>
-          )}
-          <div className='flex items-start'>
-            {item.note && (
-              <div
-                className='me-2 mt-2.5 min-h-full self-stretch rounded-xl bg-gray-300'
-                style={{
-                  minWidth: `${separatorWidth}px`,
-                }}
-              ></div>
-            )}
-            <div className={clsx('content font-size-sm line-clamp-3', item.note && 'mt-2')}>
-              <span
-                className={clsx(
-                  'booknote-text inline leading-normal',
-                  item.note && 'content font-size-xs text-base-content',
-                  (item.style === 'underline' || item.style === 'squiggly') &&
-                    'underline decoration-2',
-                  item.style === 'highlight' && 'rounded-[4px] px-[2px] py-[1px]',
-                  item.style === 'squiggly' && 'decoration-wavy',
-                )}
-                style={
-                  {
-                    ...(item.style === 'highlight'
-                      ? {
-                          backgroundColor: `color-mix(in srgb, ${customColors[item.color as HighlightColor] || item.color} calc(var(--overlayer-highlight-opacity, 0.3) * 100%), transparent)`,
-                        }
-                      : {}),
-                    ...(item.style === 'underline' || item.style === 'squiggly'
-                      ? {
-                          textDecorationColor: `color-mix(in srgb, ${customColors[item.color as HighlightColor] || item.color} 80%, transparent)`,
-                        }
-                      : {}),
-                  } as React.CSSProperties
-                }
-              >
-                {text || (item.type === 'ink' ? _('Drawing') : '')}
-              </span>
-            </div>
+          {/* Quote first, then what the reader wrote about it. The note and the
+              按语 both sit under the passage, so every row reads the same way:
+              what was highlighted, then what it means to me. */}
+          <div className='content font-size-sm line-clamp-3'>
+            <span
+              className={clsx(
+                'booknote-text inline leading-normal',
+                (item.style === 'underline' || item.style === 'squiggly') &&
+                  'underline decoration-2',
+                item.style === 'highlight' && 'rounded-[4px] px-[2px] py-[1px]',
+                item.style === 'squiggly' && 'decoration-wavy',
+              )}
+              style={
+                {
+                  ...(item.style === 'highlight'
+                    ? {
+                        backgroundColor: `color-mix(in srgb, ${customColors[item.color as HighlightColor] || item.color} calc(var(--overlayer-highlight-opacity, 0.3) * 100%), transparent)`,
+                      }
+                    : {}),
+                  ...(item.style === 'underline' || item.style === 'squiggly'
+                    ? {
+                        textDecorationColor: `color-mix(in srgb, ${customColors[item.color as HighlightColor] || item.color} 80%, transparent)`,
+                      }
+                    : {}),
+                } as React.CSSProperties
+              }
+            >
+              {text || (item.type === 'ink' ? _('Drawing') : '')}
+            </span>
           </div>
+          {item.note && (
+            // The written note mirrors the 按语 line below it: same left rule,
+            // same muted body, so the two "my own words" blocks look alike.
+            <div className='border-base-content/25 mt-1.5 border-s-2 ps-2' dir='auto'>
+              <div
+                className='content prose prose-sm font-size-sm text-base-content/80'
+                dangerouslySetInnerHTML={{ __html: noteHtml }}
+              ></div>
+            </div>
+          )}
           {paranote && (
             // The 按语 the reader wrote for this passage: it lives in its own
             // list (config.paranotes), so the hub shows it under the highlight
