@@ -510,7 +510,7 @@ export function mergeRestyledAnnotation(existing: BookNote, restyled: BookNote):
   };
 }
 
-export type AnnotationFilterKind = 'all' | 'notes';
+export type AnnotationFilterKind = 'all' | 'notes' | 'paranotes';
 
 /** Highlights, notes and handwriting: what the annotations hub lists. */
 export const isAnnotationEntry = (note: BookNote) =>
@@ -521,22 +521,30 @@ export interface BooknoteFilter {
   query: string;
   excludedColors?: HighlightColor[];
   excludedStyles?: HighlightStyle[];
+  /**
+   * CFIs that carry a live 按语. The hub lists `booknotes`, while 按语 live in
+   * their own `paranotes` list, so the filter needs these anchors handed in:
+   * "with a 按语" means a listed annotation whose anchor has one.
+   */
+  paranoteCfis?: ReadonlySet<string>;
 }
 
 /**
  * Filter source material for the annotations hub.
  *
  * Tombstones and non-annotation records are always excluded. All includes
- * every annotation, while With notes selects annotations carrying a note body.
- * Query and facet filters compose with that kind filter.
+ * every annotation, With notes selects annotations carrying a note body, and
+ * With para notes selects annotations whose anchor carries a 按语. Query and
+ * facet filters compose with that kind filter.
  */
 export function filterBooknotes(notes: BookNote[], filter: BooknoteFilter): BookNote[] {
-  const { kind, excludedColors, excludedStyles } = filter;
+  const { kind, excludedColors, excludedStyles, paranoteCfis } = filter;
   const lowercaseQuery = filter.query.trim().toLowerCase();
   return notes.filter((note) => {
     if (note.deletedAt) return false;
     if (!isAnnotationEntry(note)) return false;
     if (kind === 'notes' && !note.note) return false;
+    if (kind === 'paranotes' && !(note.cfi && paranoteCfis?.has(note.cfi))) return false;
     if (note.color && excludedColors?.includes(note.color)) return false;
     if (note.style && excludedStyles?.includes(note.style)) return false;
     if (!lowercaseQuery) return true;

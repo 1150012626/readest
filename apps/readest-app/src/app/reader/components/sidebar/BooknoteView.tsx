@@ -109,6 +109,19 @@ const BooknoteView: React.FC<{
   const facets = useMemo(() => collectAnnotationFacets(liveAnnotations), [liveAnnotations]);
   const counts = useMemo(() => summarizeAnnotationHub(liveAnnotations), [liveAnnotations]);
 
+  // 按语 are their own records (`config.paranotes`), matched to a listed
+  // annotation by CFI. Only live ones count, so clearing a 按语 drops its
+  // highlight out of the "With para notes" filter on the next render.
+  const paranoteCfis = useMemo(
+    () =>
+      new Set(
+        (config.paranotes ?? [])
+          .filter((paranote) => !paranote.deletedAt && paranote.content.trim().length > 0)
+          .map((paranote) => paranote.cfi),
+      ),
+    [config.paranotes],
+  );
+
   // Filter active notes of this type, then apply the hub's kind/query/facet
   // filter (annotation tab only). useMemo so referential stability flows
   // through derived data and prevents needless recomputation when unrelated
@@ -122,8 +135,18 @@ const BooknoteView: React.FC<{
       query,
       excludedColors,
       excludedStyles,
+      paranoteCfis,
     });
-  }, [allNotes, liveAnnotations, type, filterKind, query, excludedColors, excludedStyles]);
+  }, [
+    allNotes,
+    liveAnnotations,
+    type,
+    filterKind,
+    query,
+    excludedColors,
+    excludedStyles,
+    paranoteCfis,
+  ]);
 
   // Build groups + sort by toc id and intra-group cfi.
   const sortedGroups = useMemo<BooknoteGroup[]>(() => {

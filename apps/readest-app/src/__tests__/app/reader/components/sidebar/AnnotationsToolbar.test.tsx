@@ -71,6 +71,12 @@ describe('AnnotationsToolbar', () => {
     expect(screen.queryByRole('button', { name: 'Clippings' })).toBeNull();
   });
 
+  it('offers a 按语 chip beside the notes one', () => {
+    render(<AnnotationsToolbar {...defaultProps} />);
+    fireEvent.click(screen.getByRole('button', { name: 'With para notes' }));
+    expect(defaultProps.onFilterKindChange).toHaveBeenCalledWith('paranotes');
+  });
+
   it('marks the active chip with aria-pressed', () => {
     render(<AnnotationsToolbar {...defaultProps} filterKind='notes' />);
     expect(screen.getByRole('button', { name: 'With notes' }).getAttribute('aria-pressed')).toBe(

@@ -15,7 +15,7 @@ import {
 } from '../../utils/annotatorUtil';
 import Dropdown from '@/components/Dropdown';
 
-const FILTER_KINDS: AnnotationFilterKind[] = ['all', 'notes'];
+const FILTER_KINDS: AnnotationFilterKind[] = ['all', 'notes', 'paranotes'];
 
 interface AnnotationsFilterPanelProps {
   filterKind: AnnotationFilterKind;
@@ -51,6 +51,7 @@ const AnnotationsFilterPanel: React.FC<AnnotationsFilterPanelProps> = ({
   const filterLabels: Record<AnnotationFilterKind, string> = {
     all: _('All'),
     notes: _('With notes'),
+    paranotes: _('With para notes'),
   };
 
   const showColors = colors.length >= 2;

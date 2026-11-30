@@ -45,6 +45,25 @@ describe('filterBooknotes', () => {
     expect(filterBooknotes(notes, { kind: 'notes', query: '' })).toEqual([noted]);
   });
 
+  it('With para notes selects annotations whose anchor carries a 按语', () => {
+    const annotated = makeNote({ cfi: 'epubcfi(/6/4!/4/2/1:0,/1:5)', text: 'has a 按语' });
+    const plain = makeNote({ cfi: 'epubcfi(/6/4!/4/2/1:0,/1:9)', text: 'only highlighted' });
+    const paranoteCfis = new Set([annotated.cfi]);
+
+    expect(
+      filterBooknotes([annotated, plain], { kind: 'paranotes', query: '', paranoteCfis }),
+    ).toEqual([annotated]);
+    // The subset still composes with the query and the facet filters.
+    expect(
+      filterBooknotes([annotated, plain], { kind: 'paranotes', query: '按语', paranoteCfis }),
+    ).toEqual([annotated]);
+    expect(
+      filterBooknotes([annotated, plain], { kind: 'paranotes', query: 'plain', paranoteCfis }),
+    ).toEqual([]);
+    // No 按语 handed in (book has none) → the chip yields nothing, not everything.
+    expect(filterBooknotes([annotated, plain], { kind: 'paranotes', query: '' })).toEqual([]);
+  });
+
   it('matches the query against highlight text, case-insensitively', () => {
     expect(filterBooknotes([highlight, noted], { kind: 'all', query: 'cheshire' })).toEqual([
       highlight,
