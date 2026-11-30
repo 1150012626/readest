@@ -1,5 +1,5 @@
 import { mergeTTSPacks } from '@/utils/ttsPacks';
-import { Book, BookConfig, BookNote } from '@/types/book';
+import { Book, BookConfig, BookNote, ParaNote } from '@/types/book';
 import { resolveReferencePageCount } from '@/utils/progress';
 import { bookGroupDiffers, pickFresherGroup } from '@/utils/book';
 import { incomingNoteWins } from '@/utils/booknoteStamp';
@@ -45,6 +45,33 @@ export const mergeNotes = (local: BookNote[], remote: BookNote[]): BookNote[] =>
   return Array.from(byId.values());
 };
 
+const paraNoteStamp = (note: ParaNote) =>
+  Math.max(note.updatedAt ?? 0, note.deletedAt ?? 0);
+
+/**
+ * Per-按语 merge: the same element-set CRDT `mergeNotes` applies, on its own
+ * key. 按语 are a separate record type (`BookConfig.paranotes`), so this is the
+ * whole of their merge policy — nothing here can reorder, restyle or delete a
+ * highlight, and the notes merge below never sees a 按语.
+ */
+export const mergeParaNotes = (local: ParaNote[], remote: ParaNote[]): ParaNote[] => {
+  const byId = new Map<string, ParaNote>();
+  for (const note of local) byId.set(note.id, note);
+  for (const note of remote) {
+    const existing = byId.get(note.id);
+    if (!existing) {
+      byId.set(note.id, note);
+      continue;
+    }
+    const incomingWins =
+      paraNoteStamp(note) > paraNoteStamp(existing) ||
+      (paraNoteStamp(note) === paraNoteStamp(existing) && !!note.deletedAt && !existing.deletedAt);
+    const [winner, loser] = incomingWins ? [note, existing] : [existing, note];
+    byId.set(note.id, { ...loser, ...winner, deletedAt: winner.deletedAt });
+  }
+  return Array.from(byId.values());
+};
+
 /**
  * Merge a remote config envelope into the local BookConfig.
  *
@@ -78,6 +105,12 @@ export const mergeBookConfig = (
   // updatedAt, so the winner may lack the other side's packs.
   const ttsPacks = mergeTTSPacks(local.ttsPacks, remote.ttsPacks);
   if (ttsPacks) merged.ttsPacks = ttsPacks;
+  // 按语 merge on their own key, never through `mergeNotes`: a 按语 edit cannot
+  // touch a highlight or its note, and a note edit cannot touch a 按语. When the
+  // peer predates 按语 the key is absent and this device keeps its own.
+  if (remote.paranotes) {
+    merged.paranotes = mergeParaNotes(local.paranotes ?? [], remote.paranotes);
+  }
   // The reference page count is the one viewSettings key that crosses devices
   // (issue #5716) — it describes the book's print edition, not the screen. It
   // arrives as its own envelope key, so apply it to viewSettings by hand

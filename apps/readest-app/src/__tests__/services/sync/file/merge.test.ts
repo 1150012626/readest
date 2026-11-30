@@ -2,6 +2,7 @@
 import { describe, expect, test } from 'vitest';
 import {
   mergeNotes,
+  mergeParaNotes,
   mergeBookConfig,
   mergeBookMetadata,
   isRemoteBookMetadataNewer,
@@ -9,7 +10,7 @@ import {
   isRemoteBookMissingLocally,
   resolvePublishedBook,
 } from '@/services/sync/file/merge';
-import type { Book, BookConfig, BookNote } from '@/types/book';
+import type { Book, BookConfig, BookNote, ParaNote } from '@/types/book';
 import type { RemoteBookConfig } from '@/services/sync/file/wire';
 
 const note = (id: string, updatedAt: number, deletedAt?: number): BookNote =>
@@ -639,5 +640,57 @@ describe('shouldApplyRemoteBookMetadata metadataUpdatedAt clause (issue #5438)',
       metadataUpdatedAt: 40,
     } as Book;
     expect(shouldApplyRemoteBookMetadata(local, remote)).toBe(true);
+  });
+});
+
+describe('按语 merge on its own key', () => {
+  const para = (id: string, updatedAt: number, deletedAt?: number): ParaNote => ({
+    id,
+    cfi: `c-${id}`,
+    content: `note-${id}`,
+    createdAt: updatedAt,
+    updatedAt,
+    deletedAt,
+  });
+
+  test('union by id, newer updatedAt wins, tombstone wins ties', () => {
+    const merged = mergeParaNotes(
+      [para('a', 1), para('b', 5)],
+      [para('b', 3), para('c', 2), para('a', 9, 9)],
+    );
+    const byId = new Map(merged.map((n) => [n.id, n]));
+    expect([...byId.keys()].sort()).toEqual(['a', 'b', 'c']);
+    expect(byId.get('a')!.deletedAt).toBe(9);
+    expect(byId.get('b')!.updatedAt).toBe(5);
+    expect(byId.get('c')!.content).toBe('note-c');
+
+    const tie = mergeParaNotes([para('d', 4)], [para('d', 4, 4)]);
+    expect(tie[0]!.deletedAt).toBe(4);
+  });
+
+  test('mergeBookConfig merges 按语 without touching note merge', () => {
+    const local = {
+      updatedAt: 200,
+      booknotes: [note('n1', 10)],
+      paranotes: [para('p1', 10)],
+    } as BookConfig;
+    const remote = envelope({
+      config: { updatedAt: 100 },
+      booknotes: [note('n2', 20)],
+      paranotes: [para('p2', 20)],
+    });
+
+    const { config, notes } = mergeBookConfig(local, remote);
+
+    expect(notes.map((n) => n.id).sort()).toEqual(['n1', 'n2']);
+    expect((config.paranotes ?? []).map((n) => n.id).sort()).toEqual(['p1', 'p2']);
+    // A 按语 never becomes a BookNote and vice versa.
+    expect(notes.some((n) => n.id.startsWith('p'))).toBe(false);
+  });
+
+  test('a peer without the key leaves local 按语 alone', () => {
+    const local = { updatedAt: 1, booknotes: [], paranotes: [para('p1', 10)] } as BookConfig;
+    const { config } = mergeBookConfig(local, envelope());
+    expect(config.paranotes!.map((n) => n.id)).toEqual(['p1']);
   });
 });

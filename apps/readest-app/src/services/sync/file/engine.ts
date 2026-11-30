@@ -1,4 +1,4 @@
-import { Book, BookConfig, BookNote } from '@/types/book';
+import { Book, BookConfig, BookNote, ParaNote } from '@/types/book';
 import type { ProgressHandler } from '@/utils/transfer';
 import { isAudiobook } from '@/utils/audiobook';
 import { FileHead, FileSyncError, FileSyncProvider } from './provider';
@@ -37,12 +37,23 @@ export type SyncStrategy = 'silent' | 'send' | 'receive';
 const noteStamp = ({ id, updatedAt, deletedAt }: BookNote) =>
   `${id}:${updatedAt}:${deletedAt ?? 0}`;
 
+const paraNoteStamp = ({ id, updatedAt, deletedAt }: ParaNote) =>
+  `${id}:${updatedAt}:${deletedAt ?? 0}`;
+
 /** Whether a merge changed what this device has, not just read the remote. */
 const configChanged = (local: BookConfig, merged: BookConfig, notes: BookNote[]) => {
   if (merged.location !== local.location) return true;
   if (merged.progress?.[0] !== local.progress?.[0]) return true;
   const known = new Set((local.booknotes ?? []).map(noteStamp));
-  return notes.length !== known.size || notes.some((note) => !known.has(noteStamp(note)));
+  if (notes.length !== known.size || notes.some((note) => !known.has(noteStamp(note)))) {
+    return true;
+  }
+  // 按语 are compared separately: a pulled 按语 has to be written back even when
+  // no highlight or reading position moved, and the reverse holds too.
+  const knownParaNotes = new Set((local.paranotes ?? []).map(paraNoteStamp));
+  const mergedParaNotes = merged.paranotes ?? [];
+  if (mergedParaNotes.length !== knownParaNotes.size) return true;
+  return mergedParaNotes.some((note) => !knownParaNotes.has(paraNoteStamp(note)));
 };
 
 export interface PullResult {

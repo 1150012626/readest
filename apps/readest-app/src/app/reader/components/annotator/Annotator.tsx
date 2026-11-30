@@ -975,6 +975,9 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
         });
       });
       requestAnimationFrame(() => {
+        // Fixed layout (PDF/CBZ) has no flow to push: the text is positioned
+        // absolutely, so an inserted block would sit on top of it.
+        if (view?.isFixedLayout) return;
         try {
           syncParaNotes(sectionDoc, view, getConfig(bookKey)?.paranotes ?? [], _('Para Note'));
         } catch (err) {
@@ -1654,7 +1657,7 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
   // which is what `translation-inserted` already triggers for translated text.
   const paraNotes = useBookDataStore((s) => (bookKey ? s.getConfig(bookKey)?.paranotes : undefined));
   useEffect(() => {
-    if (!view) return;
+    if (!view || view.isFixedLayout) return;
     const contents = view.renderer?.getContents?.() ?? [];
     let changed = 0;
     for (const content of contents) {

@@ -1,5 +1,5 @@
 import type { TTSPacks } from '@/utils/ttsPacks';
-import { Book, BookConfig, BookNote } from '@/types/book';
+import { Book, BookConfig, BookNote, ParaNote } from '@/types/book';
 
 /**
  * Per-book remote payload stored at
@@ -46,6 +46,14 @@ export interface RemoteBookConfig {
    * scalar spread over `config` would do. Optional + additive.
    */
   ttsPacks?: TTSPacks;
+  /**
+   * 按语 printed at the end of their paragraphs. Its own envelope key, merged
+   * on its own by per-note `updatedAt` + `deletedAt` tombstones, so it never
+   * rides on the highlight/note merge above: a device can carry newer
+   * highlights and older 按语 (or the reverse) without either overwriting the
+   * other. Optional + additive — a client that predates it simply drops it.
+   */
+  paranotes?: ParaNote[];
   writerDeviceId: string;
   writerVersion: 'readest-webdav-1';
   /** When the writer last touched the row (client wall clock, millis). */
@@ -95,6 +103,9 @@ export const buildRemotePayload = (
     booknotes: config.booknotes ?? [],
     ...(referencePageCount ? { referencePageCount } : {}),
     ...(config.ttsPacks ? { ttsPacks: config.ttsPacks } : {}),
+    // 按语 travel on their own key: the notes merge never sees them, and this
+    // list never re-shapes `booknotes`.
+    ...(config.paranotes?.length ? { paranotes: config.paranotes } : {}),
     writerDeviceId: deviceId,
     writerVersion: 'readest-webdav-1',
     updatedAt: Date.now(),

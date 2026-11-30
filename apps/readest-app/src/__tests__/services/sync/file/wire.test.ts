@@ -130,4 +130,23 @@ describe('wire envelope (frozen)', () => {
     const stripped = stripDeviceLocalFields({ ...book, format: 'ABS', absDownloadedAt: 7 });
     expect(stripped).not.toHaveProperty('absDownloadedAt');
   });
+
+  // 按语 ride their own key so the highlight/note merge never sees them.
+  test('buildRemotePayload carries 按语 on their own key, and only when present', () => {
+    const paraNote = {
+      id: 'p1',
+      cfi: 'epubcfi(/6/4!/4/2/1:0)',
+      text: 'world',
+      content: '这是按语',
+      createdAt: 1,
+      updatedAt: 2,
+    };
+    const p = buildRemotePayload(book, { ...config, paranotes: [paraNote] }, 'dev-1');
+    expect(p.paranotes).toEqual([paraNote]);
+    // Never inside `config`, so `mergeBookConfig`'s scalar spread can't
+    // replace it, and never among the booknotes.
+    expect(p.config).not.toHaveProperty('paranotes');
+    expect(p.booknotes).toEqual([]);
+    expect(buildRemotePayload(book, config, 'dev-1')).not.toHaveProperty('paranotes');
+  });
 });
