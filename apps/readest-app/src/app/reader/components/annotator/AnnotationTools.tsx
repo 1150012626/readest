@@ -6,7 +6,7 @@ import { FiShare } from 'react-icons/fi';
 import { MdQrCode2 } from 'react-icons/md';
 import { FiImage } from 'react-icons/fi';
 import { PiHighlighterFill } from 'react-icons/pi';
-import { LuBookA, LuBookOpenText, LuBookPlus, LuScanSearch, LuSparkles } from 'react-icons/lu';
+import { LuBookA, LuBookOpenText, LuBookPlus, LuMessageSquareText, LuScanSearch, LuSparkles } from 'react-icons/lu';
 import { BsPencilSquare } from 'react-icons/bs';
 import { BsTranslate } from 'react-icons/bs';
 import { FaHeadphones } from 'react-icons/fa6';
@@ -65,6 +65,15 @@ export const annotationToolButtons = createAnnotationToolButtons([
     label: _('Annotate'),
     tooltip: _('Annotate text after selection'),
     Icon: BsPencilSquare,
+  },
+  {
+    // 按语: the note is printed at the end of the paragraph instead of opening
+    // behind the note bubble. The highlight it hangs on is drawn by the stock
+    // path, so this tool never changes how highlighting looks.
+    type: 'paranote',
+    label: _('Para Note'),
+    tooltip: _('Print a note at the end of the paragraph'),
+    Icon: LuMessageSquareText,
   },
   {
     type: 'search',

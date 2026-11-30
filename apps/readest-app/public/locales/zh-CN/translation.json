@@ -3010,5 +3010,8 @@
   "This Month": "本月",
   "Highest Monthly Average": "最高月平均",
   "Reading Speed by Book": "各书阅读速度",
-  "How fast you read in each language, and how it changes over time": "你在每种语言中的阅读速度，以及它随时间的变化"
+  "How fast you read in each language, and how it changes over time": "你在每种语言中的阅读速度，以及它随时间的变化",
+  "Para Note": "按语",
+  "Print a note at the end of the paragraph": "在段末显示按语",
+  "Write a note to print at the end of this paragraph": "写下要显示在段末的按语"
 }

@@ -3,6 +3,7 @@ export type AnnotationToolType =
   | 'copylink'
   | 'highlight'
   | 'annotate'
+  | 'paranote'
   | 'search'
   | 'dictionary'
   | 'contextdictionary'

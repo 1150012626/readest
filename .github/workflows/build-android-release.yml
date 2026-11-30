@@ -1,0 +1,126 @@
+name: Build Android Release APK
+
+# 手动触发：Actions → Build Android Release APK → Run workflow
+# 产物（Artifacts）：
+#   - app-arm64-release.apk     正式版安装包（已签名）
+#   - release.keystore          签名密钥（务必保存，以后升级要复用）
+#   - keystore-password.txt     密钥密码
+#
+# 注意：换密钥 = 换签名，新 APK 无法覆盖安装旧版，必须先卸载。
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 11.1.1
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: android-actions/setup-android@v4
+        with:
+          packages: 'platform-tools'
+
+      - name: install SDK + NDK
+        run: sdkmanager --install "platforms;android-36" "build-tools;36.0.0" "ndk;28.2.13676358"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: apps/readest-app/src-tauri -> target
+
+      - name: install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: setup vendors
+        run: pnpm --filter @readest/readest-app setup-vendors
+
+      - name: write .env.tauri
+        shell: bash
+        run: echo "NEXT_PUBLIC_APP_PLATFORM=tauri" > apps/readest-app/.env.tauri
+
+      - name: init android project
+        working-directory: apps/readest-app
+        run: pnpm tauri android init
+
+      - name: generate icons
+        working-directory: apps/readest-app
+        run: pnpm tauri icon src-tauri/icons/icon.png
+
+      # 优先用仓库 Secrets 里长期保存的密钥（ANDROID_KEYSTORE_BASE64 /
+      # ANDROID_KEYSTORE_PASSWORD）；没有才现生成一个。
+      # gradle 的 release 签名读 gen/android/keystore.properties，
+      # 键固定为 keyAlias / password / storeFile（password 同时当 store 和 key 密码）。
+      - name: restore or create signing keystore
+        working-directory: apps/readest-app/src-tauri/gen/android
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ] && [ -n "$KEYSTORE_PASS" ]; then
+            echo "使用仓库 Secrets 里的长期密钥"
+            printf '%s' "$KEYSTORE_B64" | base64 -d > release.keystore
+            PASS="$KEYSTORE_PASS"
+          else
+            echo "没有找到 Secrets，临时生成一个新密钥"
+            PASS="$(openssl rand -hex 12)"
+            keytool -genkeypair -v -keystore release.keystore -alias readest \
+              -keyalg RSA -keysize 2048 -validity 10000 \
+              -storepass "$PASS" -keypass "$PASS" \
+              -dname "CN=Readest Personal, OU=Personal, O=Personal, C=CN"
+          fi
+          {
+            echo "keyAlias=readest"
+            echo "password=$PASS"
+            echo "storeFile=$(pwd)/release.keystore"
+          } > keystore.properties
+          echo "$PASS" > keystore-password.txt
+          echo "keystore 就绪"
+
+      - name: build release APK (arm64)
+        working-directory: apps/readest-app
+        env:
+          NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/28.2.13676358
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/28.2.13676358
+          GRADLE_OPTS: >-
+            -Dorg.gradle.internal.repository.max.retries=6
+            -Dorg.gradle.internal.repository.initial.backoff=3000
+        run: pnpm tauri android build --target aarch64
+
+      - name: collect artifacts
+        shell: bash
+        run: |
+          mkdir -p out
+          find apps/readest-app/src-tauri/gen/android/app/build/outputs/apk -name '*.apk' -exec cp {} out/ \;
+          cp apps/readest-app/src-tauri/gen/android/release.keystore out/
+          cp apps/readest-app/src-tauri/gen/android/keystore-password.txt out/
+          ls -la out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: readest-android-release
+          if-no-files-found: error
+          path: out/*

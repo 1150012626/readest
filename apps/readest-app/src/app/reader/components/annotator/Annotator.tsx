@@ -11,6 +11,7 @@ import {
   HighlightColor,
   HighlightStyle,
   NoteExportFormat,
+  ParaNote,
 } from '@/types/book';
 import { FoliateView, NOTE_PREFIX } from '@/types/view';
 import { NativeTouchEventType } from '@/types/system';
@@ -111,6 +112,8 @@ import {
   removeGlobalAnnotationOverlays,
 } from '../../utils/globalAnnotations';
 import { annotationToolButtons } from './AnnotationTools';
+import { bindParaNoteClicks, syncParaNotes } from '../../utils/inlineNotes';
+import ParaNoteDialog from './ParaNoteDialog';
 import AnnotationRangeEditor from './AnnotationRangeEditor';
 import PageTurnHint from './PageTurnHint';
 import SelectionRangeEditor from './SelectionRangeEditor';
@@ -285,6 +288,14 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     [],
   );
   const [contentEpoch, setContentEpoch] = useState(0);
+  // 按语 being written or edited: the CFI of the range it belongs to, and the
+  // existing record when this is an edit rather than a new note.
+  const [paraNoteTarget, setParaNoteTarget] = useState<{
+    id?: string;
+    cfi: string;
+    text?: string;
+    content?: string;
+  } | null>(null);
   const [showAnnotPopup, setShowAnnotPopup] = useState(false);
   const [showDictionaryPopup, setShowDictionaryPopup] = useState(false);
   // Decided when the lookup opens, as for the note editor: the keyboard for a
@@ -946,6 +957,31 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
 
     // Disable the default context menu on mobile devices (selection handles suffice)
     detail.doc?.addEventListener('contextmenu', (ev: Event) => handleContextmenu(ev));
+
+    // 按语 blocks: tapping one opens its editor, and the notes anchored in this
+    // section are printed at their paragraph ends. Bound per section document
+    // (the helper is idempotent), re-printed on every load because a reloaded
+    // section comes back without them.
+    if (detail.doc) {
+      const sectionDoc = detail.doc;
+      bindParaNoteClicks(sectionDoc, (noteId) => {
+        const note = (getConfig(bookKey)?.paranotes ?? []).find((item) => item.id === noteId);
+        if (!note) return;
+        setParaNoteTarget({
+          id: note.id,
+          cfi: note.cfi,
+          text: note.text,
+          content: note.content,
+        });
+      });
+      requestAnimationFrame(() => {
+        try {
+          syncParaNotes(sectionDoc, view, getConfig(bookKey)?.paranotes ?? [], _('Para Note'));
+        } catch (err) {
+          console.warn('Failed to print para notes', err);
+        }
+      });
+    }
   };
 
   const onCreateOverlay = (event: Event) => {
@@ -1612,6 +1648,39 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
     [config.booknotes],
   );
 
+  // 按语 live in their own field, so printing them is its own effect: it never
+  // re-draws a highlight and never touches the booknotes array. A changed
+  // section height needs a re-layout before the paginator counts pages again,
+  // which is what `translation-inserted` already triggers for translated text.
+  const paraNotes = useBookDataStore((s) => (bookKey ? s.getConfig(bookKey)?.paranotes : undefined));
+  useEffect(() => {
+    if (!view) return;
+    const contents = view.renderer?.getContents?.() ?? [];
+    let changed = 0;
+    for (const content of contents) {
+      const doc = content?.doc;
+      if (!doc) continue;
+      try {
+        changed += syncParaNotes(doc, view, paraNotes ?? [], _('Para Note'));
+      } catch (err) {
+        console.warn('Failed to print para notes', err);
+      }
+    }
+    if (changed > 0) {
+      eventDispatcher.dispatch('translation-inserted', { bookKey });
+      // Re-measure the columns so the text below the inserted block is paged
+      // correctly instead of overflowing the last column. `expand` belongs to
+      // the foliate paginator the view wraps.
+      try {
+        const renderer = view.renderer as unknown as { expand?: () => void };
+        if (typeof renderer?.expand === 'function') renderer.expand();
+      } catch {
+        // Layout already re-flows through the observer; nothing else to do.
+      }
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paraNotes]);
+
   // Translations are appended long after a section's annotations were drawn, so
   // a highlight anchored inside translated text has nothing to attach to at
   // draw time. Word Lens hints drawn or removed move the text under the
@@ -2080,6 +2149,85 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
       placeholderIds: created.map((annotation) => annotation.id),
       inSheet: isSheetViewport(),
     });
+  };
+
+  // 按语: mark the range with the stock highlight — the same call Annotate
+  // makes, so highlighting behaves exactly as before — then collect the note
+  // and print it at the end of that paragraph. The note goes to
+  // `config.paranotes`, never to the highlight's `note`.
+  const handleParaNote = () => {
+    if (!selection || !selection.text) return;
+    if (selection.popup && !selection.cfi) return;
+    if (!selection.popup) {
+      selection.href = getBookProgress(bookKey)?.sectionHref;
+    }
+    handleHighlight(false, undefined, true);
+    const cfi = keepsSelectionCfi(selection)
+      ? selection.cfi
+      : view?.getCFI(selection.index, selection.range);
+    if (!cfi) return;
+    const existing = (getConfig(bookKey)?.paranotes ?? []).find(
+      (note) => note.cfi === cfi && !note.deletedAt,
+    );
+    dropSelectionForOverlay();
+    setParaNoteTarget({
+      id: existing?.id,
+      cfi,
+      text: existing?.text ?? selection.text,
+      content: existing?.content ?? '',
+    });
+  };
+
+  // 按语 live in their own config field, so they are written and saved without
+  // going anywhere near the booknotes array or its sync.
+  const writeParaNotes = (paranotes: ParaNote[]) => {
+    setConfig(bookKey, { paranotes });
+    const updatedConfig = getConfig(bookKey);
+    if (updatedConfig) {
+      saveConfig(envConfig, bookKey, updatedConfig, settings);
+    }
+  };
+
+  const handleSaveParaNote = (content: string) => {
+    const target = paraNoteTarget;
+    if (!target) return;
+    const now = Date.now();
+    const text = content.trim();
+    const paranotes = [...(getConfig(bookKey)?.paranotes ?? [])];
+    const index = paranotes.findIndex((note) =>
+      target.id ? note.id === target.id : note.cfi === target.cfi && !note.deletedAt,
+    );
+    if (!text) {
+      // Saving an empty editor removes the note, the way clearing a note does.
+      if (index !== -1) {
+        paranotes[index] = { ...paranotes[index]!, content: '', updatedAt: now, deletedAt: now };
+      }
+    } else if (index !== -1) {
+      paranotes[index] = { ...paranotes[index]!, content: text, updatedAt: now };
+    } else {
+      paranotes.push({
+        id: uniqueId(),
+        cfi: target.cfi,
+        text: target.text,
+        content: text,
+        page: getBookProgress(bookKey)?.page,
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+    writeParaNotes(paranotes);
+    setParaNoteTarget(null);
+  };
+
+  const handleDeleteParaNote = () => {
+    const target = paraNoteTarget;
+    if (!target?.id) return;
+    const now = Date.now();
+    const paranotes = (getConfig(bookKey)?.paranotes ?? []).map((note) =>
+      note.id === target.id ? { ...note, content: '', updatedAt: now, deletedAt: now } : note,
+    );
+    writeParaNotes(paranotes);
+    setParaNoteTarget(null);
   };
 
   // The pencil on a note bubble edits that note in the same editor the Annotate
@@ -2970,6 +3118,15 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
           onClick: handleAnnotate,
           disabled: popupSelectionNoCfi,
         };
+      case 'paranote':
+        // 按语: highlights the range like Annotate does, then asks for the note
+        // and prints it at the end of the paragraph.
+        return {
+          tooltipText: _(label),
+          Icon,
+          onClick: handleParaNote,
+          disabled: popupSelectionNoCfi,
+        };
       case 'search':
         return { tooltipText: _(label), Icon, onClick: handleSearch };
       case 'dictionary':
@@ -3147,6 +3304,15 @@ const Annotator: React.FC<{ bookKey: string; contentInsets: Insets; gridInsets?:
           value={editedNoteText}
           onSave={handleSaveNote}
           onCancel={handleCancelNote}
+        />
+      )}
+      {paraNoteTarget && (
+        <ParaNoteDialog
+          value={paraNoteTarget.content ?? ''}
+          quote={paraNoteTarget.text}
+          onSave={handleSaveParaNote}
+          onCancel={() => setParaNoteTarget(null)}
+          onDelete={paraNoteTarget.id ? handleDeleteParaNote : undefined}
         />
       )}
       {showAnnotPopup &&

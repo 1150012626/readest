@@ -245,6 +245,30 @@ export interface BookNote {
 }
 
 /**
+ * A 按语 (para note): the reader's comment on a highlighted range, printed at
+ * the end of the paragraph the range sits in — the following text flows down —
+ * instead of only behind the note bubble.
+ *
+ * Deliberately not a `BookNote`: it lives in `BookConfig.paranotes`, so
+ * creating, editing or syncing one never touches a highlight or its note, and
+ * the highlight/note sync path keeps working exactly as before. It anchors to
+ * the same `cfi` as the highlight it annotates.
+ */
+export interface ParaNote {
+  id: string;
+  /** CFI of the highlighted range this note is anchored to. */
+  cfi: string;
+  /** The highlighted text, kept for export and the editor's quote line. */
+  text?: string;
+  /** The note body; plain text, printed as-is. */
+  content: string;
+  page?: number;
+  createdAt: number;
+  updatedAt: number;
+  deletedAt?: number | null;
+}
+
+/**
  * A CrossPoint clipping's position: its spine index and the [start, end) code
  * points it covers in that section's text. The firmware's own clippings also
  * carry its layout hints (pages, words, paragraph, chapter title), kept as
@@ -724,6 +748,13 @@ export interface BookConfig {
   location?: string; // CFI of the current location
   xpointer?: string; // XPointer of the current location (for Koreader interoperability)
   booknotes?: BookNote[];
+  /**
+   * 按语 attached to highlighted ranges, printed at the end of the paragraph.
+   * Kept apart from `booknotes` on purpose: highlights and their notes keep
+   * their existing storage and sync untouched, and a 按语 sync can run (or be
+   * switched off) on its own.
+   */
+  paranotes?: ParaNote[];
   rsvpPosition?: { cfi: string; wordText: string };
   searchConfig?: Partial<BookSearchConfig>;
   viewSettings?: Partial<ViewSettings>;
