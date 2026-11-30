@@ -34,6 +34,32 @@ describe('annotationToolbar helpers', () => {
     expect(DEFAULT_ANNOTATION_TOOLBAR_ITEMS).not.toContain('share');
   });
 
+  test('a toolbar saved with the pre-按语 default gains the tool; a custom one does not', () => {
+    const legacy = [
+      'copy',
+      'highlight',
+      'annotate',
+      'search',
+      'dictionary',
+      'translate',
+      'tts',
+      'proofread',
+    ] as const;
+    expect(getToolbarToolTypes([...legacy], true)).toEqual([
+      'copy',
+      'highlight',
+      'annotate',
+      'paranote',
+      'search',
+      'dictionary',
+      'translate',
+      'tts',
+      'proofread',
+    ]);
+    // A customized toolbar stays as the user left it.
+    expect(getToolbarToolTypes(['copy', 'highlight'], true)).toEqual(['copy', 'highlight']);
+  });
+
   test('copylink is opt-in: off the default toolbar, offered in the available tray', () => {
     expect(ALL_ANNOTATION_TOOL_TYPES).toContain('copylink');
     expect(DEFAULT_ANNOTATION_TOOLBAR_ITEMS).not.toContain('copylink');

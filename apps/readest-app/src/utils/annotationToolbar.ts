@@ -71,13 +71,38 @@ const sanitize = (items: AnnotationToolType[] | undefined): AnnotationToolType[]
 const isOffered = (type: AnnotationToolType, canShare: boolean, canLookUpSystem: boolean) =>
   (canShare || type !== 'share') && (canLookUpSystem || type !== 'systemdictionary');
 
+// The default toolbar as it shipped before 按语 existed. A per-book config saved
+// back then still carries exactly this list, so its reader would never see the
+// new tool; one that was customized is left alone (the user picks the tool up
+// from Customize Toolbar instead).
+const PRE_PARA_NOTE_DEFAULT: AnnotationToolType[] = [
+  'copy',
+  'highlight',
+  'annotate',
+  'search',
+  'dictionary',
+  'translate',
+  'tts',
+  'proofread',
+];
+
+const withParaNoteForLegacyDefault = (items: AnnotationToolType[]): AnnotationToolType[] => {
+  if (items.includes('paranote') || items.length !== PRE_PARA_NOTE_DEFAULT.length) return items;
+  if (items.some((type, i) => type !== PRE_PARA_NOTE_DEFAULT[i])) return items;
+  const next = [...items];
+  next.splice(next.indexOf('annotate') + 1, 0, 'paranote');
+  return next;
+};
+
 // Visible tools to render in the live selection toolbar, in order.
 export const getToolbarToolTypes = (
   items: AnnotationToolType[] | undefined,
   canShare: boolean,
   canLookUpSystem = false,
 ): AnnotationToolType[] =>
-  sanitize(items).filter((type) => isOffered(type, canShare, canLookUpSystem));
+  withParaNoteForLegacyDefault(sanitize(items)).filter((type) =>
+    isOffered(type, canShare, canLookUpSystem),
+  );
 
 // One-tap highlighting (#5983): whenever the highlight tool is on the toolbar,
 // the style/color strip shows as soon as text is selected, so picking a color
