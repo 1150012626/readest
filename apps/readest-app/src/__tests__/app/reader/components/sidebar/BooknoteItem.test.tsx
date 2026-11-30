@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import BooknoteItem from '@/app/reader/components/sidebar/BooknoteItem';
 import { BooknoteTimeProvider } from '@/app/reader/components/sidebar/BooknoteTime';
-import { BookNote } from '@/types/book';
+import { BookNote, ParaNote } from '@/types/book';
 import { eventDispatcher } from '@/utils/event';
 import { NOTE_PREFIX } from '@/types/view';
 
@@ -92,11 +92,16 @@ const makeItem = (overrides: Partial<BookNote> = {}): BookNote => ({
   ...overrides,
 });
 
-const renderItem = (item: BookNote, inlineNoteEditing?: boolean) =>
+const renderItem = (item: BookNote, inlineNoteEditing?: boolean, paranote?: ParaNote) =>
   render(
     <BooknoteTimeProvider>
       <ul>
-        <BooknoteItem bookKey='hash1-primary' item={item} inlineNoteEditing={inlineNoteEditing} />
+        <BooknoteItem
+          bookKey='hash1-primary'
+          item={item}
+          inlineNoteEditing={inlineNoteEditing}
+          paranote={paranote}
+        />
       </ul>
     </BooknoteTimeProvider>,
   );
@@ -351,4 +356,22 @@ it('keeps the inline draft through a failed save and closes only after retry suc
   });
   expect(screen.queryByRole('textbox')).toBeNull();
   toast.mockRestore();
+});
+
+describe('BooknoteItem 按语 line', () => {
+  it('prints the 按语 under the passage, and nothing when there is none', () => {
+    const paranote: ParaNote = {
+      id: 'para-1',
+      cfi: 'epubcfi(/6/4!/4/2,/1:0,/1:5)',
+      content: '这是按语内容',
+      createdAt: 1,
+      updatedAt: 1,
+    };
+    const { unmount } = renderItem(makeItem(), undefined, paranote);
+    expect(screen.getByTestId('booknote-paranote').textContent).toContain('这是按语内容');
+    unmount();
+
+    renderItem(makeItem());
+    expect(screen.queryByTestId('booknote-paranote')).toBeNull();
+  });
 });

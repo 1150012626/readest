@@ -4,7 +4,7 @@ import { MdEdit, MdDelete, MdContentCopy } from 'react-icons/md';
 import { PiBookmarkSimple, PiHighlighter, PiNotePencil, PiScribbleLoop } from 'react-icons/pi';
 
 import { useEnv } from '@/context/EnvContext';
-import { BookNote, HighlightColor } from '@/types/book';
+import { BookNote, HighlightColor, ParaNote } from '@/types/book';
 import { useSettingsStore } from '@/store/settingsStore';
 import { useBookProgress } from '@/store/readerProgressStore';
 import { useReaderStore } from '@/store/readerStore';
@@ -42,6 +42,8 @@ interface BooknoteItemProps {
   isNearest?: boolean;
   onClick?: () => void;
   inlineNoteEditing?: boolean;
+  /** The 按语 anchored at this item's CFI, printed under the passage. */
+  paranote?: ParaNote;
 }
 
 const BooknoteItem: React.FC<BooknoteItemProps> = ({
@@ -50,6 +52,7 @@ const BooknoteItem: React.FC<BooknoteItemProps> = ({
   isNearest,
   onClick,
   inlineNoteEditing,
+  paranote,
 }) => {
   const _ = useTranslation();
   const { envConfig, appService } = useEnv();
@@ -330,6 +333,19 @@ const BooknoteItem: React.FC<BooknoteItemProps> = ({
               </span>
             </div>
           </div>
+          {paranote && (
+            // The 按语 the reader wrote for this passage: it lives in its own
+            // list (config.paranotes), so the hub shows it under the highlight
+            // rather than mixing it into the highlight's note.
+            <div
+              data-testid='booknote-paranote'
+              dir='auto'
+              className='border-base-content/25 text-base-content/80 mt-1.5 line-clamp-3 border-s-2 ps-2 text-xs leading-relaxed'
+            >
+              <span className='text-base-content/50 me-1'>{_('Para Note')}</span>
+              {paranote.content}
+            </div>
+          )}
         </div>
       </div>
       {/* eslint-disable-next-line jsx-a11y/click-events-have-key-events, jsx-a11y/no-static-element-interactions */}

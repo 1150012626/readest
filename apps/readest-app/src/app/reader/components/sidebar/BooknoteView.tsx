@@ -111,15 +111,22 @@ const BooknoteView: React.FC<{
 
   // 按语 are their own records (`config.paranotes`), matched to a listed
   // annotation by CFI. Only live ones count, so clearing a 按语 drops its
-  // highlight out of the "With para notes" filter on the next render.
-  const paranoteCfis = useMemo(
+  // highlight out of the "With para notes" filter on the next render; the same
+  // set feeds the per-item lookup that prints the text under its highlight.
+  const liveParaNotes = useMemo(
     () =>
-      new Set(
-        (config.paranotes ?? [])
-          .filter((paranote) => !paranote.deletedAt && paranote.content.trim().length > 0)
-          .map((paranote) => paranote.cfi),
+      (config.paranotes ?? []).filter(
+        (paranote) => !paranote.deletedAt && paranote.content.trim().length > 0,
       ),
     [config.paranotes],
+  );
+  const paranoteCfis = useMemo(
+    () => new Set(liveParaNotes.map((paranote) => paranote.cfi)),
+    [liveParaNotes],
+  );
+  const paranoteByCfi = useMemo(
+    () => new Map(liveParaNotes.map((paranote) => [paranote.cfi, paranote])),
+    [liveParaNotes],
   );
 
   // Filter active notes of this type, then apply the hub's kind/query/facet
@@ -385,6 +392,7 @@ const BooknoteView: React.FC<{
             isNearest={row.item.cfi === nearestCfi}
             onClick={handleBrowseBookNotes}
             inlineNoteEditing={type === 'annotation'}
+            paranote={paranoteByCfi.get(row.item.cfi)}
           />
         </ul>
       );
